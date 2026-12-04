@@ -1,91 +1,215 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
+import { supabase } from "@/lib/supabase";
+
+type Wallet = {
+  crypto: string;
+  network: string;
+  wallet_address: string;
+};
 
 export default function PaymentPage() {
   const [email, setEmail] = useState("");
-  const [crypto, setCrypto] = useState("USDT");
   const [transaction, setTransaction] = useState("");
+  const [wallet, setWallet] = useState<Wallet | null>(null);
+  const [loadingWallet, setLoadingWallet] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    async function getWallet() {
+      const { data, error } = await supabase
+        .from("crypto_wallets")
+        .select("crypto, network, wallet_address")
+        .eq("crypto", "USDT")
+        .eq("network", "TRC20")
+        .maybeSingle();
+
+      if (error) {
+        console.error("Wallet error:", error.message);
+      }
+
+      setWallet(data);
+      setLoadingWallet(false);
+    }
+
+    getWallet();
+  }, []);
+
+  async function copyWallet() {
+    if (!wallet) return;
+
+    try {
+      await navigator.clipboard.writeText(wallet.wallet_address);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      alert("Copy failed. Please copy the address manually.");
+    }
+  }
+
+  async function submitPayment(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+
+    if (!wallet) {
+      alert("Payment wallet is currently unavailable.");
+      return;
+    }
+
+    setLoading(true);
+
+    const { error } = await supabase
+      .from("payment_submissions")
+      .insert({
+        email: email.trim(),
+        crypto: "USDT",
+        transaction_hash: transaction.trim(),
+        status: "pending",
+      });
+
+    if (error) {
+      alert("Payment submission failed: " + error.message);
+    } else {
+      alert(
+        "Payment submitted successfully! Your payment will be checked by our administrator."
+      );
+
+      setEmail("");
+      setTransaction("");
+    }
+
+    setLoading(false);
+  }
 
   return (
-    <main className="min-h-screen bg-slate-950 text-white p-6">
-      <div className="max-w-md mx-auto pt-10">
+    <main className="min-h-screen bg-slate-950 text-white px-5 py-10">
+      <div className="max-w-lg mx-auto">
 
-        <h1 className="text-3xl font-bold text-center mb-3">
-          Unlock VIP Predictions
-        </h1>
+        <div className="text-center mb-8">
+          <h1 className="text-3xl font-extrabold mb-3">
+            Unlock VIP Predictions
+          </h1>
 
-        <p className="text-center text-slate-400 mb-8">
-          Complete your payment to receive your predictions.
-        </p>
+          <p className="text-slate-400">
+            Pay with cryptocurrency to request access to premium football predictions.
+          </p>
+        </div>
 
-        <div className="bg-slate-900 border border-slate-700 rounded-xl p-6">
+        <div className="bg-slate-900 border border-slate-700 rounded-2xl p-6 mb-6">
 
-          <label className="block mb-2">
-            Email Address
-          </label>
+          <h2 className="text-xl font-bold mb-4">
+            Step 1: Make Your Payment
+          </h2>
 
-          <input
-            type="email"
-            placeholder="Enter your email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="w-full p-3 rounded-lg bg-slate-800 mb-5"
-          />
-
-          <label className="block mb-2">
-            Select Cryptocurrency
-          </label>
-
-          <select
-            value={crypto}
-            onChange={(e) => setCrypto(e.target.value)}
-            className="w-full p-3 rounded-lg bg-slate-800 mb-5"
-          >
-            <option value="USDT">USDT (TRC20)</option>
-            <option value="BTC">Bitcoin (BTC)</option>
-            <option value="ETH">Ethereum (ETH)</option>
-            <option value="BNB">BNB</option>
-          </select>
-
-          <div className="bg-slate-800 p-4 rounded-lg mb-5">
-            <p className="text-yellow-400 font-bold mb-2">
-              Payment Instructions
+          {loadingWallet ? (
+            <p className="text-slate-400">
+              Loading payment wallet...
             </p>
+          ) : wallet ? (
+            <>
+              <div className="bg-slate-800 rounded-xl p-4 mb-4">
+                <p className="text-sm text-slate-400 mb-2">
+                  Cryptocurrency
+                </p>
 
-            <p className="text-sm text-slate-300">
-              Send payment to the official wallet address displayed by the administrator.
+                <p className="font-bold text-green-400">
+                  {wallet.crypto} - {wallet.network}
+                </p>
+
+                <p className="text-sm text-slate-400 mt-4 mb-2">
+                  Receiving Wallet Address
+                </p>
+
+                <div className="break-all text-sm font-mono">
+                  {wallet.wallet_address}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={copyWallet}
+                  className="w-full mt-4 bg-green-600 hover:bg-green-700 rounded-lg p-3 font-bold"
+                >
+                  {copied ? "Address Copied!" : "Copy Wallet Address"}
+                </button>
+              </div>
+
+              <div className="bg-yellow-900/30 border border-yellow-700 rounded-lg p-4 text-sm text-yellow-200">
+                Important: Send USDT using the TRC20 network only.
+                Sending through another network may result in lost funds.
+              </div>
+            </>
+          ) : (
+            <p className="text-red-400">
+              Payment wallet unavailable. Please contact support.
             </p>
-          </div>
+          )}
+        </div>
 
-          <label className="block mb-2">
-            Transaction ID
-          </label>
+        <div className="bg-slate-900 border border-slate-700 rounded-2xl p-6">
 
-          <input
-            type="text"
-            placeholder="Enter transaction hash"
-            value={transaction}
-            onChange={(e) => setTransaction(e.target.value)}
-            className="w-full p-3 rounded-lg bg-slate-800 mb-5"
-          />
+          <h2 className="text-xl font-bold mb-4">
+            Step 2: Submit Payment Details
+          </h2>
 
-          <button
-            onClick={() => {
-              if (!email || !transaction) {
-                alert("Please complete all fields");
-                return;
-              }
+          <form onSubmit={submitPayment}>
 
-              alert("Payment submitted for verification!");
-            }}
-            className="w-full bg-green-600 p-3 rounded-lg font-bold"
-          >
-            Submit Payment
-          </button>
+            <label className="block mb-2">
+              Email Address
+            </label>
+
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="Enter your email address"
+              className="w-full p-3 rounded-lg bg-slate-800 border border-slate-700 mb-5 outline-none"
+            />
+
+            <label className="block mb-2">
+              Cryptocurrency
+            </label>
+
+            <input
+              type="text"
+              value="USDT TRC20"
+              readOnly
+              className="w-full p-3 rounded-lg bg-slate-800 border border-slate-700 mb-5"
+            />
+
+            <label className="block mb-2">
+              Transaction Hash
+            </label>
+
+            <input
+              type="text"
+              required
+              value={transaction}
+              onChange={(e) => setTransaction(e.target.value)}
+              placeholder="Paste your transaction hash"
+              className="w-full p-3 rounded-lg bg-slate-800 border border-slate-700 mb-5 outline-none"
+            />
+
+            <button
+              type="submit"
+              disabled={loading || !wallet || loadingWallet}
+              className="w-full bg-green-600 hover:bg-green-700 disabled:opacity-50 p-4 rounded-lg font-bold"
+            >
+              {loading ? "Submitting..." : "Submit Payment"}
+            </button>
+
+          </form>
+
+          <p className="text-xs text-slate-400 mt-5 text-center">
+            Payments are subject to administrator verification.
+            Submitting a transaction hash does not automatically unlock predictions.
+          </p>
 
         </div>
+
       </div>
     </main>
   );
-}
+            }
