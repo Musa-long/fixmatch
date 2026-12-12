@@ -2,7 +2,20 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabase";
+import { auth, db } from "@/lib/firebase";
+
+import {
+  onAuthStateChanged,
+  signOut,
+} from "firebase/auth";
+
+import {
+  collection,
+  addDoc,
+  doc,
+  getDoc,
+  serverTimestamp,
+} from "firebase/firestore";
 
 export default function AdminPage() {
   const router = useRouter();
@@ -16,84 +29,93 @@ export default function AdminPage() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    async function checkAdmin() {
-      const { data } = await supabase.auth.getUser();
-
-      if (!data.user) {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (!user) {
         router.replace("/login");
         return;
       }
 
-      const { data: admin, error } = await supabase
-        .from("admin_users")
-        .select("user_id")
-        .eq("user_id", data.user.id)
-        .maybeSingle();
+      try {
+        const adminRef = doc(db, "admin_users", user.uid);
+        const adminSnap = await getDoc(adminRef);
 
-      if (error || !admin) {
-        await supabase.auth.signOut();
-        router.replace("/login");
-        return;
+        if (!adminSnap.exists()) {
+          await signOut(auth);
+          router.replace("/login");
+          return;
+        }
+
+        setLoading(false);
+      } catch (error) {
+        console.error("Admin verification failed:", error);
+        setLoading(false);
       }
+    });
 
-      setLoading(false);
-    }
-
-    checkAdmin();
+    return () => unsubscribe();
   }, [router]);
 
   async function addPrediction(e: React.FormEvent) {
     e.preventDefault();
+
+    const teams = match.split(/\s+vs\s+/i);
+
+    if (teams.length !== 2 || !teams[0].trim() || !teams[1].trim()) {
+      alert("Enter match in this format: Arsenal vs Chelsea");
+      return;
+    }
+
+    if (
+      !Number.isFinite(Number(odds)) ||
+      Number(odds) <= 0 ||
+      !Number.isFinite(Number(price)) ||
+      Number(price) < 0
+    ) {
+      alert("Enter valid odds and VIP price.");
+      return;
+    }
+
     setSaving(true);
 
-    const { data: newMatch, error: matchError } =
-      await supabase
-        .from("matches")
-        .insert({
-          home_team: match.split(" vs ")[0],
-          away_team: match.split(" vs ")[1],
-          league,
-          vip_price: Number(price),
-          status: "published",
-        })
-        .select()
-        .single();
-
-    if (matchError || !newMatch) {
-      alert(matchError?.message || "Could not save match");
-      setSaving(false);
-      return;
-    }
-
-    const { error: predictionError } = await supabase
-      .from("vip_predictions")
-      .insert({
-        match_id: newMatch.id,
-        prediction,
-        odds: Number(odds),
+    try {
+      const newMatch = await addDoc(collection(db, "matches"), {
+        home_team: teams[0].trim(),
+        away_team: teams[1].trim(),
+        league: league.trim(),
+        vip_price: Number(price),
+        status: "published",
+        created_at: serverTimestamp(),
       });
 
-    if (predictionError) {
+      await addDoc(collection(db, "vip_predictions"), {
+        match_id: newMatch.id,
+        prediction: prediction.trim(),
+        odds: Number(odds),
+        created_at: serverTimestamp(),
+      });
+
+      alert("Football prediction added successfully!");
+
+      setMatch("");
+      setLeague("");
+      setPrediction("");
+      setOdds("");
+      setPrice("");
+    } catch (error) {
+      console.error("Prediction error:", error);
+
       alert(
-        "Match saved, but prediction failed: " +
-        predictionError.message
+        error instanceof Error
+          ? error.message
+          : "Could not save prediction."
       );
+    } finally {
       setSaving(false);
-      return;
     }
-
-    alert("Football prediction added successfully!");
-
-    setMatch("");
-    setLeague("");
-    setPrediction("");
-    setOdds("");
-    setPrice("");
-    setSaving(false);
   }
 
   async function logout() {
-    await supabase.auth.signOut();
+    await signOut(auth);
     router.replace("/login");
   }
 
@@ -158,6 +180,7 @@ export default function AdminPage() {
             required
             type="number"
             step="0.01"
+            min="0.01"
             placeholder="Odds"
             value={odds}
             onChange={(e) => setOdds(e.target.value)}
