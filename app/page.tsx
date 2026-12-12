@@ -6,12 +6,17 @@ export const dynamic = 'force-dynamic';
 export default async function Home() {
   const db = adminDb();
 
-  const { data: matches } = await db
-    .from('matches')
-    .select('id,home_team,away_team,competition,kickoff,price_ngn,is_published')
-    .eq('is_published', true)
-    .order('kickoff', { ascending: true })
-    .limit(6);
+  const snapshot = await db
+    .collection('matches')
+    .where('is_published', '==', true)
+    .orderBy('kickoff', 'asc')
+    .limit(6)
+    .get();
+
+  const matches = snapshot.docs.map((doc) => ({
+    id: doc.id,
+    ...doc.data(),
+  }));
 
   return (
     <>
@@ -73,10 +78,12 @@ export default async function Home() {
               <span>Detailed analysis</span>
               <b>Included</b>
             </div>
+
             <div className="insight">
               <span>Premium selection</span>
               <b>🔒 Locked</b>
             </div>
+
             <div className="insight">
               <span>Delivery</span>
               <b>Email access</b>
@@ -97,13 +104,17 @@ export default async function Home() {
           </div>
 
           <div className="grid">
-            {matches?.length ? (
-              matches.map((m) => (
+            {matches.length > 0 ? (
+              matches.map((m: any) => (
                 <article className="matchcard" key={m.id}>
                   <div className="matchmeta">
                     <span>{m.competition || 'Football'}</span>
+
                     <span>
-                      {new Date(m.kickoff).toLocaleString('en-GB', {
+                      {(typeof m.kickoff?.toDate === 'function'
+                        ? m.kickoff.toDate()
+                        : new Date(m.kickoff)
+                      ).toLocaleString('en-GB', {
                         dateStyle: 'medium',
                         timeStyle: 'short',
                       })}
@@ -142,15 +153,18 @@ export default async function Home() {
 
         <section id="how">
           <h2>How it works</h2>
+
           <div className="features">
             <div className="feature">
               <h3>① Choose a match</h3>
               <p>Select the premium analysis you want to access.</p>
             </div>
+
             <div className="feature">
               <h3>② Pay with crypto</h3>
               <p>Follow the payment instructions.</p>
             </div>
+
             <div className="feature">
               <h3>③ Get your prediction</h3>
               <p>Receive your prediction by email after payment verification.</p>
@@ -174,4 +188,4 @@ export default async function Home() {
       </footer>
     </>
   );
-        }
+}
