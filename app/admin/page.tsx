@@ -792,3 +792,55 @@ export default function AdminPage() {
                     match.is_published
                       ? "text-green-400"
         
+<span
+  className={
+    match.is_published
+      ? "text-green-400"
+      : "text-yellow-400"
+  }
+>
+  {match.is_published ? "Published" : "Hidden"}
+</span>
+
+</div>
+
+<div className="text-sm text-slate-400 space-y-1">
+  <p>League: {match.competition}</p>
+  <p>
+    Kickoff:{" "}
+    {match.kickoff?.toDate
+      ? match.kickoff.toDate().toLocaleString()
+      : "Not set"}
+  </p>
+  <p>VIP Price: ${match.price_usdt} USDT</p>
+</div>
+
+<div className="flex flex-wrap gap-2 mt-4">
+  <button
+    onClick={() => hideMatch(match.id)}
+    className="bg-yellow-600 px-4 py-2 rounded-lg"
+  >
+    Hide
+  </button>
+
+  <button
+    onClick={() => publishMatch(match.id)}
+    className="bg-green-600 px-4 py-2 rounded-lg"
+  >
+    Publish
+  </button>
+
+  <button
+    onClick={() => deleteMatch(match.id)}
+    className="bg-red-600 px-4 py-2 rounded-lg"
+  >
+    Delete
+  </button>
+</div>
+</div>
+))}
+</div>
+</section>
+</main>
+);
+      }
